@@ -1,0 +1,1883 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minecraft Java 紅石電路模擬器 (Redstone Logic Lab)</title>
+<style>
+  :root {
+    --bg-dark: #141414;
+    --panel-bg: #262626;
+    --panel-border-light: #4a4a4a;
+    --panel-border-dark: #111111;
+    --accent-red: #d92626;
+    --accent-red-glow: #ff4d4d;
+    --text-main: #e8e8e8;
+    --text-muted: #999999;
+    --slot-bg: #1b1b1b;
+    --slot-hover: #333333;
+    --slot-active: #444444;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    border-radius: 0 !important; /* 嚴格禁止圓角，還原方塊像素感 */
+    font-family: 'Consolas', 'Courier New', monospace, sans-serif;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-dark);
+    color: var(--text-main);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* 頂部工具列 */
+  header {
+    background-color: var(--panel-bg);
+    border-bottom: 3px solid var(--panel-border-dark);
+    padding: 8px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: inset 0 2px 0 var(--panel-border-light);
+    z-index: 10;
+  }
+
+  .title-area {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .title-area h1 {
+    margin: 0;
+    font-size: 18px;
+    letter-spacing: 1px;
+    color: #fff;
+    text-shadow: 2px 2px 0 #000;
+  }
+
+  .badge {
+    background: var(--accent-red);
+    color: #fff;
+    font-size: 11px;
+    padding: 2px 6px;
+    font-weight: bold;
+    border: 1px solid #000;
+  }
+
+  .controls-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  button, select {
+    background-color: #383838;
+    color: #fff;
+    border: 2px solid;
+    border-color: var(--panel-border-light) var(--panel-border-dark) var(--panel-border-dark) var(--panel-border-light);
+    padding: 5px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    font-weight: bold;
+  }
+
+  button:hover, select:hover {
+    background-color: #484848;
+  }
+
+  button:active {
+    border-color: var(--panel-border-dark) var(--panel-border-light) var(--panel-border-light) var(--panel-border-dark);
+    background-color: #2a2a2a;
+  }
+
+  button.active-btn {
+    background-color: #2e6b34;
+    border-color: #55b85f #17381a #17381a #55b85f;
+  }
+
+  button.danger-btn {
+    background-color: #7a2222;
+    border-color: #b84242 #3d1111 #3d1111 #b84242;
+  }
+
+  /* 主工作區 */
+  .workspace {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* 左側狀態與說明面板 */
+  .sidebar {
+    width: 270px;
+    background-color: var(--panel-bg);
+    border-right: 3px solid var(--panel-border-dark);
+    box-shadow: inset -2px 0 0 var(--panel-border-light);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+    font-size: 12px;
+  }
+
+  .panel-box {
+    background-color: #1c1c1c;
+    border: 2px solid;
+    border-color: var(--panel-border-dark) var(--panel-border-light) var(--panel-border-light) var(--panel-border-dark);
+    padding: 10px;
+  }
+
+  .panel-box h3 {
+    margin: 0 0 8px 0;
+    font-size: 13px;
+    color: #ffaa00;
+    border-bottom: 1px solid #333;
+    padding-bottom: 4px;
+  }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+
+  .stat-val {
+    color: #55ff55;
+    font-weight: bold;
+  }
+
+  .key-hint {
+    display: inline-block;
+    background: #333;
+    border: 1px solid #666;
+    padding: 1px 4px;
+    color: #fff;
+    font-size: 11px;
+  }
+
+  .guide-list {
+    margin: 0;
+    padding-left: 16px;
+    color: #ccc;
+    line-height: 1.5;
+  }
+
+  .guide-list li {
+    margin-bottom: 4px;
+  }
+
+  /* 畫布容器 */
+  .canvas-container {
+    flex: 1;
+    position: relative;
+    background-color: #181a18;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  canvas {
+    display: block;
+    image-rendering: pixelated;
+  }
+
+  /* 底部快捷欄 (Hotbar) */
+  .hotbar-wrapper {
+    background-color: var(--panel-bg);
+    border-top: 3px solid var(--panel-border-light);
+    padding: 8px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    z-index: 10;
+  }
+
+  .hotbar {
+    display: flex;
+    background-color: #111;
+    padding: 4px;
+    border: 2px solid #000;
+    gap: 4px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .slot {
+    width: 68px;
+    height: 62px;
+    background-color: var(--slot-bg);
+    border: 2px solid;
+    border-color: #111 #444 #444 #111;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    padding: 2px;
+  }
+
+  .slot:hover {
+    background-color: var(--slot-hover);
+  }
+
+  .slot.selected {
+    background-color: var(--slot-active);
+    border: 2px solid #ffffff;
+    box-shadow: inset 0 0 0 2px #000;
+  }
+
+  .slot-key {
+    position: absolute;
+    top: 2px;
+    left: 4px;
+    font-size: 10px;
+    color: #888;
+  }
+
+  .slot-icon {
+    width: 28px;
+    height: 28px;
+    margin-bottom: 3px;
+  }
+
+  .slot-name {
+    font-size: 11px;
+    text-align: center;
+    line-height: 1.1;
+    color: #eee;
+  }
+
+  /* 浮動提示 */
+  .toast {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.85);
+    border: 2px solid #555;
+    color: #fff;
+    padding: 6px 14px;
+    font-size: 13px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .toast.show {
+    opacity: 1;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-area">
+    <h1>REDSTONE LOGIC LAB</h1>
+    <span class="badge">JAVA EDITION 機制還原</span>
+  </div>
+  <div class="controls-group">
+    <button id="btn-play" class="active-btn">▶ 運行中 (20 GT/s)</button>
+    <button id="btn-step">⏭ 單步執行 (+1 Redstone Tick)</button>
+    <select id="speed-select" title="紅石刻速率">
+      <option value="200">速度: 0.5x (慢速觀察)</option>
+      <option value="100" selected>速度: 1.0x (原版 10 RT/s)</option>
+      <option value="40">速度: 2.5x (高速)</option>
+      <option value="16">速度: 極速</option>
+    </select>
+    <select id="preset-select">
+      <option value="">-- 載入經典電路範例 --</option>
+      <option value="clock_repeater">雙中繼器時脈 (Clock)</option>
+      <option value="comparator_clock">比較器減法高頻時脈</option>
+      <option value="rs_nor">RS NOR 鎖存器 (記憶單元)</option>
+      <option value="t_flipflop">偵測器 T 觸發器 (按鈕變拉桿)</option>
+      <option value="piston_door">活塞推拉與實體方塊強弱充能</option>
+      <option value="bud_qc">Java 半連接性 (QC) 與 BUD 演示</option>
+    </select>
+    <button id="btn-clear" class="danger-btn">清空畫布</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside class="sidebar">
+    <div class="panel-box">
+      <h3>系統狀態 & 刻計數</h3>
+      <div class="stat-row"><span>Redstone Ticks:</span><span class="stat-val" id="stat-ticks">0</span></div>
+      <div class="stat-row"><span>元件數量:</span><span class="stat-val" id="stat-blocks">0</span></div>
+      <div class="stat-row"><span>計畫刻佇列:</span><span class="stat-val" id="stat-queue">0</span></div>
+      <div class="stat-row"><span>畫布縮放:</span><span class="stat-val" id="stat-zoom">100%</span></div>
+    </div>
+
+    <div class="panel-box">
+      <h3>準心方塊除錯資訊 (F3)</h3>
+      <div id="inspector-content" style="color:#bbb; line-height:1.5;">
+        將滑鼠移至網格上方檢視方塊狀態、訊號強度與充能等級。
+      </div>
+    </div>
+
+    <div class="panel-box">
+      <h3>操作指令</h3>
+      <ul class="guide-list">
+        <li><span class="key-hint">左鍵點擊</span> 放置方塊</li>
+        <li><span class="key-hint">右鍵點擊</span> 拆除方塊</li>
+        <li><span class="key-hint">R 鍵</span> 旋轉方塊朝向</li>
+        <li><span class="key-hint">E 鍵</span> 互動 / 調整 (拉桿、按鈕、中繼器檔位、比較器模式、紅石粉點狀/十字)</li>
+        <li><span class="key-hint">中鍵 / 空白+拖曳</span> 平移畫布</li>
+        <li><span class="key-hint">滾輪</span> 縮放畫布</li>
+      </ul>
+    </div>
+
+    <div class="panel-box">
+      <h3>已還原 Java 原版機制</h3>
+      <ul class="guide-list">
+        <li><strong>強充能 vs 弱充能</strong>：中繼器、比較器、電源可強充能實體方塊（可再輸出給紅石粉）；紅石粉僅能弱充能（不可再輸出給紅石粉）。</li>
+        <li><strong>火把燒毀機制</strong>：1-tick 脈衝或 60 紅石刻內切換超過 8 次將觸發燒毀並冒煙冷卻。</li>
+        <li><strong>比較器雙模式</strong>：比較模式 (A≥B 輸出 A) 與減法模式 (輸出 max(0, A-B))，支援側面訊號輸入。</li>
+        <li><strong>偵測器 (Observer)</strong>：偵測前方狀態變化（方塊增減、訊號改變、活塞伸縮），延遲 1 RT 輸出 1 RT 強脈衝。</li>
+        <li><strong>活塞與半連接性 (QC)</strong>：支援推拉最多 12 格（黑曜石/紅石塊特性），以及 Java 版特有的上方斜角半連接性激發。</li>
+      </ul>
+    </div>
+  </aside>
+
+  <div class="canvas-container" id="canvas-container">
+    <canvas id="world-canvas"></canvas>
+    <div class="toast" id="toast">提示訊息</div>
+  </div>
+</div>
+
+<div class="hotbar-wrapper">
+  <div class="hotbar" id="hotbar"></div>
+</div>
+
+<script>
+/**
+ * Minecraft Java Edition Redstone Simulator (2D Top-Down with Full Java Mechanics)
+ * 1 Redstone Tick (RT) = 2 Game Ticks (GT) = 100ms at standard speed.
+ */
+
+// 方向定義: 0: 上(N), 1: 右(E), 2: 下(S), 3: 左(W)
+const DIRS = [
+  { dx: 0, dy: -1, name: '北 (上)' },
+  { dx: 1, dy: 0,  name: '東 (右)' },
+  { dx: 0, dy: 1,  name: '南 (下)' },
+  { dx: -1, dy: 0, name: '西 (左)' }
+];
+
+// 方塊類型定義
+const BLOCK_TYPES = {
+  WIRE:        { id: 'WIRE',        name: '紅石粉',   key: '1', rotatable: false, interactable: true,  solid: false },
+  TORCH:       { id: 'TORCH',       name: '紅石火把', key: '2', rotatable: true,  interactable: false, solid: false },
+  REPEATER:    { id: 'REPEATER',    name: '中繼器',   key: '3', rotatable: true,  interactable: true,  solid: false },
+  COMPARATOR:  { id: 'COMPARATOR',  name: '比較器',   key: '4', rotatable: true,  interactable: true,  solid: false },
+  LEVER:       { id: 'LEVER',       name: '拉桿',     key: '5', rotatable: false, interactable: true,  solid: false },
+  BUTTON:      { id: 'BUTTON',      name: '石按鈕',   key: '6', rotatable: false, interactable: true,  solid: false },
+  SOLID:       { id: 'SOLID',       name: '實體方塊', key: '7', rotatable: false, interactable: false, solid: true  },
+  TARGET:      { id: 'TARGET',      name: '標靶方塊', key: '8', rotatable: false, interactable: false, solid: true  },
+  REDSTONE_BLK:{ id: 'REDSTONE_BLK',name: '紅石塊',   key: '9', rotatable: false, interactable: false, solid: true  },
+  LAMP:        { id: 'LAMP',        name: '紅石燈',   key: '0', rotatable: false, interactable: false, solid: true  },
+  OBSERVER:    { id: 'OBSERVER',    name: '偵測器',   key: '-', rotatable: true,  interactable: false, solid: true  },
+  PISTON:      { id: 'PISTON',      name: '活塞',     key: '=', rotatable: true,  interactable: false, solid: false },
+  STICKY_PISTON:{id: 'STICKY_PISTON',name:'黏性活塞', key: '[', rotatable: true,  interactable: false, solid: false },
+  OBSIDIAN:    { id: 'OBSIDIAN',    name: '黑曜石',   key: ']', rotatable: false, interactable: false, solid: true  }
+};
+
+const HOTBAR_ITEMS = Object.values(BLOCK_TYPES);
+
+// 遊戲世界狀態
+const GRID_W = 60;
+const GRID_H = 40;
+let grid = Array.from({ length: GRID_H }, () => Array(GRID_W).fill(null));
+
+let currentTick = 0;
+let isRunning = true;
+let tickIntervalMs = 100;
+let lastTickTime = performance.now();
+
+// 計畫刻佇列 (Scheduled Ticks): { tick, x, y, type, data }
+let scheduledTicks = [];
+
+// 粒子特效 (如火把燒毀煙霧)
+let particles = [];
+
+// 玩家工具狀態
+let selectedTool = 'WIRE';
+let placementDir = 1; // 預設朝右
+let hoverCell = { x: -1, y: -1 };
+
+// 視角控制
+const BASE_TILE_SIZE = 36;
+let camera = { x: 40, y: 30, zoom: 1.0 };
+let isPanning = false;
+let panStart = { x: 0, y: 0 };
+let spacePressed = false;
+let isMouseDown = false;
+let mouseButton = 0;
+
+// Canvas 初始化
+const canvas = document.getElementById('world-canvas');
+const ctx = canvas.getContext('2d');
+const container = document.getElementById('canvas-container');
+
+function resizeCanvas() {
+  canvas.width = container.clientWidth;
+  canvas.height = container.clientHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// 提示訊息
+let toastTimeout;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+// ==========================================
+// 紅石核心模擬引擎 (Java Edition Rules)
+// ==========================================
+
+function inBounds(x, y) {
+  return x >= 0 && x < GRID_W && y >= 0 && y < GRID_H;
+}
+
+function getBlock(x, y) {
+  if (!inBounds(x, y)) return null;
+  return grid[y][x];
+}
+
+function createBlock(type, dir = 1) {
+  const b = {
+    type,
+    dir,           // 0:上, 1:右, 2:下, 3:左 (對於火把: 4=地上立著, 0-3=附著在該方向方塊的對側，即朝向dir)
+    power: 0,      // 0~15 輸出/自身訊號強度
+    strongPower: 0,// 針對實體方塊: 強充能等級 (0~15)
+    weakPower: 0,  // 針對實體方塊: 弱充能等級 (0~15)
+    delay: 1,      // 中繼器檔位 1~4 (RT)
+    mode: 0,       // 比較器模式 0:比較, 1:減法
+    dotMode: false,// 紅石粉: false=十字(自動連接), true=點狀(不向無連接處充能)
+    active: false, // 拉桿/按鈕/活塞/紅石燈/偵測器狀態
+    locked: false, // 中繼器鎖定狀態
+    burnedOut: false, // 火把燒毀狀態
+    toggleHistory: [], // 火把切換時間戳記 (用於計算燒毀)
+    visualStateHash: '' // 用於偵測器判斷狀態變化
+  };
+
+  if (type === 'TORCH') {
+    b.active = true;
+    b.power = 15;
+    b.dir = 4; // 4 代表插在地上
+  } else if (type === 'REDSTONE_BLK') {
+    b.power = 15;
+  }
+  b.visualStateHash = computeStateHash(b);
+  return b;
+}
+
+function computeStateHash(b) {
+  if (!b) return 'AIR';
+  return `${b.type}:${b.dir}:${b.power}:${b.active}:${b.delay}:${b.mode}:${b.dotMode}:${b.locked}:${b.burnedOut}`;
+}
+
+function scheduleTick(delayTicks, x, y, actionType, payload = {}) {
+  const targetTick = currentTick + delayTicks;
+  // 避免重複排程相同方塊的相同動作
+  const exists = scheduledTicks.some(t => t.tick === targetTick && t.x === x && t.y === y && t.actionType === actionType);
+  if (!exists) {
+    scheduledTicks.push({ tick: targetTick, x, y, actionType, payload });
+  }
+}
+
+// 判斷紅石粉在 (x, y) 是否在視覺與邏輯上連接到方向 d (0..3)
+function isWireConnectedTo(x, y, d) {
+  const b = getBlock(x, y);
+  if (!b || b.type !== 'WIRE') return false;
+  const nx = x + DIRS[d].dx;
+  const ny = y + DIRS[d].dy;
+  const nb = getBlock(nx, ny);
+  if (!nb) return false;
+
+  // 標靶方塊會自動吸引紅石粉連接
+  if (nb.type === 'TARGET') return true;
+  if (['WIRE', 'LEVER', 'BUTTON', 'REDSTONE_BLK', 'TORCH'].includes(nb.type)) return true;
+  if (nb.type === 'REPEATER' || nb.type === 'COMPARATOR') {
+    // 連接到輸入端或輸出端
+    const backDir = (nb.dir + 2) % 4;
+    return d === backDir || d === nb.dir;
+  }
+  if (nb.type === 'OBSERVER') {
+    // 連接到偵測器輸出端 (背面)
+    return d === nb.dir;
+  }
+  return false;
+}
+
+// 取得紅石粉的實際連接方向列表 (Java 特性：孤立紅石粉若非點狀則向四面輸出；有連接時僅向連接方向及實體方塊輸出)
+function getWireOutputDirs(x, y) {
+  const b = getBlock(x, y);
+  if (!b || b.type !== 'WIRE') return [];
+  if (b.dotMode) return []; // 點狀紅石粉不向四周指向
+
+  const connected = [];
+  for (let d = 0; d < 4; d++) {
+    if (isWireConnectedTo(x, y, d)) connected.push(d);
+  }
+  if (connected.length === 0) {
+    return [0, 1, 2, 3]; // 十字形向四方指向
+  }
+  if (connected.length === 1) {
+    // Java 版中，只有一邊連接時，紅石粉會形成直線延伸到對面！
+    const opp = (connected[0] + 2) % 4;
+    return [connected[0], opp];
+  }
+  return connected;
+}
+
+// 檢查實體方塊是否被充能 (強充能或弱充能)
+function isSolidBlockPowered(x, y) {
+  const b = getBlock(x, y);
+  if (!b || !BLOCK_TYPES[b.type].solid) return false;
+  return b.strongPower > 0 || b.weakPower > 0;
+}
+
+// 檢查某位置 (x, y) 從方向 fromDir 接收到的外部紅石訊號強度 (用於中繼器、比較器、火把附著方塊等)
+function getSignalInto(x, y, fromDir) {
+  const sx = x + DIRS[fromDir].dx;
+  const sy = y + DIRS[fromDir].dy;
+  const sb = getBlock(sx, sy);
+  if (!sb) return 0;
+
+  // 來自紅石粉
+  if (sb.type === 'WIRE') {
+    const outDirs = getWireOutputDirs(sx, sy);
+    const dirToTarget = (fromDir + 2) % 4;
+    if (outDirs.includes(dirToTarget)) return sb.power;
+    return 0;
+  }
+  // 來自中繼器/比較器/偵測器 (方向必須指向目標)
+  if (sb.type === 'REPEATER' || sb.type === 'COMPARATOR' || sb.type === 'OBSERVER') {
+    const dirToTarget = (fromDir + 2) % 4;
+    if (sb.dir === dirToTarget) return sb.power;
+    return 0;
+  }
+  // 來自電源元件
+  if (sb.type === 'REDSTONE_BLK' || sb.type === 'LEVER' || sb.type === 'BUTTON') {
+    return sb.power;
+  }
+  if (sb.type === 'TORCH') {
+    // 火把不能充能它附著的那個方塊
+    if (sb.dir !== 4 && sb.dir === fromDir) return 0;
+    return sb.power;
+  }
+  // 來自強充能的實體方塊
+  if (BLOCK_TYPES[sb.type].solid) {
+    return sb.strongPower;
+  }
+  return 0;
+}
+
+// 檢查元件 (如活塞、紅石燈) 是否被激發 (包含 Java 半連接性 QC)
+function isComponentActivated(x, y, checkQC = false) {
+  // 1. 檢查四個正交鄰居
+  for (let d = 0; d < 4; d++) {
+    const nx = x + DIRS[d].dx;
+    const ny = y + DIRS[d].dy;
+    const nb = getBlock(nx, ny);
+    if (!nb) continue;
+
+    if (nb.type === 'REDSTONE_BLK' || nb.type === 'LEVER' || nb.type === 'BUTTON') {
+      if (nb.power > 0) return true;
+    } else if (nb.type === 'TORCH') {
+      // 火把若附著在該元件上則不會激發該元件
+      if (nb.power > 0 && !(nb.dir !== 4 && nb.dir === d)) return true;
+    } else if (nb.type === 'WIRE') {
+      const outDirs = getWireOutputDirs(nx, ny);
+      if (nb.power > 0 && outDirs.includes((d + 2) % 4)) return true;
+    } else if (nb.type === 'REPEATER' || nb.type === 'COMPARATOR' || nb.type === 'OBSERVER') {
+      if (nb.power > 0 && nb.dir === (d + 2) % 4) return true;
+    } else if (BLOCK_TYPES[nb.type].solid) {
+      if (nb.strongPower > 0 || nb.weakPower > 0) return true;
+    }
+  }
+
+  // 2. Java 版特有：半連接性 (Quasi-Connectivity, QC)
+  // 在 2D 俯視中，將 y-1 (上方一格) 視為高度軸的上方，檢查 (x, y-1) 是否處於被充能狀態
+  if (checkQC) {
+    const qx = x;
+    const qy = y - 1;
+    if (inBounds(qx, qy)) {
+      const qb = getBlock(qx, qy);
+      if (qb) {
+        if (qb.type === 'REDSTONE_BLK' || qb.type === 'LEVER' || qb.type === 'BUTTON') {
+          if (qb.power > 0) return true;
+        }
+        if (BLOCK_TYPES[qb.type].solid && (qb.strongPower > 0 || qb.weakPower > 0)) {
+          return true;
+        }
+      }
+      // 即使上方是空氣，若有紅石粉/電源指向 (qx, qy) 也會觸發 QC
+      for (let d = 0; d < 4; d++) {
+        if (d === 2) continue; // 排除自己本身
+        if (getSignalInto(qx, qy, d) > 0) return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+// 重新計算整個電路的瞬時傳播網路 (紅石粉、實體方塊強弱充能、紅石燈狀態)
+function propagateInstantNetwork() {
+  // 重置所有紅石粉與實體方塊充能狀態
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const b = grid[y][x];
+      if (!b) continue;
+      if (b.type === 'WIRE') {
+        b.power = 0;
+      } else if (BLOCK_TYPES[b.type].solid) {
+        b.strongPower = 0;
+        b.weakPower = 0;
+      }
+    }
+  }
+
+  // 步驟 1: 計算實體方塊的「強充能」(來自中繼器、比較器、偵測器、按鈕、拉桿、下方火把)
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const b = grid[y][x];
+      if (!b || !BLOCK_TYPES[b.type].solid) continue;
+
+      let maxStrong = 0;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DIRS[d].dx;
+        const ny = y + DIRS[d].dy;
+        const nb = getBlock(nx, ny);
+        if (!nb) continue;
+
+        if (nb.type === 'REPEATER' || nb.type === 'COMPARATOR' || nb.type === 'OBSERVER') {
+          if (nb.dir === (d + 2) % 4) maxStrong = Math.max(maxStrong, nb.power);
+        } else if (nb.type === 'LEVER' || nb.type === 'BUTTON') {
+          maxStrong = Math.max(maxStrong, nb.power);
+        } else if (nb.type === 'TORCH' && d === 2 && nb.dir === 4) {
+          // 地上火把強充能正上方方塊 (2D俯視中 y-1 為上方)
+          maxStrong = Math.max(maxStrong, nb.power);
+        }
+      }
+      b.strongPower = maxStrong;
+    }
+  }
+
+  // 步驟 2: 使用 BFS 計算紅石粉訊號傳播 (距離衰減 15 -> 0)
+  const queue = [];
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const b = grid[y][x];
+      if (!b || b.type !== 'WIRE') continue;
+
+      let initPower = 0;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DIRS[d].dx;
+        const ny = y + DIRS[d].dy;
+        const nb = getBlock(nx, ny);
+        if (!nb) continue;
+
+        if (nb.type === 'REDSTONE_BLK' || nb.type === 'LEVER' || nb.type === 'BUTTON') {
+          initPower = Math.max(initPower, nb.power);
+        } else if (nb.type === 'TORCH') {
+          initPower = Math.max(initPower, nb.power);
+        } else if (nb.type === 'REPEATER' || nb.type === 'COMPARATOR' || nb.type === 'OBSERVER') {
+          if (nb.dir === (d + 2) % 4) initPower = Math.max(initPower, nb.power);
+        } else if (BLOCK_TYPES[nb.type].solid) {
+          // 實體方塊只有「強充能」才能輸出給紅石粉！
+          initPower = Math.max(initPower, nb.strongPower);
+        }
+      }
+
+      if (initPower > 0) {
+        b.power = initPower;
+        queue.push({ x, y, power: initPower });
+      }
+    }
+  }
+
+  while (queue.length > 0) {
+    const { x, y, power } = queue.shift();
+    if (power <= 1) continue;
+
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DIRS[d].dx;
+      const ny = y + DIRS[d].dy;
+      const nb = getBlock(nx, ny);
+      if (nb && nb.type === 'WIRE') {
+        if (power - 1 > nb.power) {
+          nb.power = power - 1;
+          queue.push({ x: nx, y: ny, power: nb.power });
+        }
+      }
+    }
+  }
+
+  // 步驟 3: 計算紅石粉對實體方塊的「弱充能」
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const b = grid[y][x];
+      if (!b || b.type !== 'WIRE' || b.power <= 0) continue;
+
+      const outDirs = getWireOutputDirs(x, y);
+      for (const d of outDirs) {
+        const nx = x + DIRS[d].dx;
+        const ny = y + DIRS[d].dy;
+        const nb = getBlock(nx, ny);
+        if (nb && BLOCK_TYPES[nb.type].solid) {
+          nb.weakPower = Math.max(nb.weakPower, b.power);
+        }
+      }
+    }
+  }
+
+  // 步驟 4: 更新紅石燈狀態 (紅石燈點亮為瞬時，熄滅有 2 RT 延遲)
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const b = grid[y][x];
+      if (!b || b.type !== 'LAMP') continue;
+
+      const powered = isComponentActivated(x, y, false);
+      if (powered && !b.active) {
+        b.active = true;
+      } else if (!powered && b.active) {
+        scheduleTick(2, x, y, 'LAMP_OFF');
+      }
+    }
+  }
+}
+
+// 評估有延遲的邏輯元件 (火把、中繼器、比較器、活塞) 並排入計畫刻
+function evaluateDelayedComponents() {
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const b = grid[y][x];
+      if (!b) continue;
+
+      // 1. 紅石火把 (1 RT 延遲)
+      if (b.type === 'TORCH') {
+        let attachPowered = false;
+        if (b.dir === 4) {
+          // 插在地上：檢查周圍是否有強充能方塊或直接訊號
+          for (let d = 0; d < 4; d++) {
+            const nb = getBlock(x + DIRS[d].dx, y + DIRS[d].dy);
+            if (nb && BLOCK_TYPES[nb.type].solid && isSolidBlockPowered(x + DIRS[d].dx, y + DIRS[d].dy)) {
+              attachPowered = true;
+            }
+          }
+        } else {
+          // 附著在某側實體方塊上
+          const ax = x + DIRS[b.dir].dx;
+          const ay = y + DIRS[b.dir].dy;
+          const ab = getBlock(ax, ay);
+          if (ab && BLOCK_TYPES[ab.type].solid) {
+            attachPowered = isSolidBlockPowered(ax, ay);
+          } else {
+            // 若附著方塊被移除，自動轉為插在地上
+            b.dir = 4;
+          }
+        }
+
+        const shouldBeActive = !attachPowered && !b.burnedOut;
+        if (b.active !== shouldBeActive) {
+          scheduleTick(1, x, y, 'TORCH_UPDATE', { targetState: shouldBeActive });
+        }
+      }
+
+      // 2. 紅石中繼器 (delay RT 延遲 + 側面鎖定機制)
+      else if (b.type === 'REPEATER') {
+        const leftDir = (b.dir + 3) % 4;
+        const rightDir = (b.dir + 1) % 4;
+        const leftBlock = getBlock(x + DIRS[leftDir].dx, y + DIRS[leftDir].dy);
+        const rightBlock = getBlock(x + DIRS[rightDir].dx, y + DIRS[rightDir].dy);
+
+        const isLockedByLeft = leftBlock && (leftBlock.type === 'REPEATER' || leftBlock.type === 'COMPARATOR') && leftBlock.dir === rightDir && leftBlock.power > 0;
+        const isLockedByRight = rightBlock && (rightBlock.type === 'REPEATER' || rightBlock.type === 'COMPARATOR') && rightBlock.dir === leftDir && rightBlock.power > 0;
+        b.locked = Boolean(isLockedByLeft || isLockedByRight);
+
+        if (!b.locked) {
+          const backDir = (b.dir + 2) % 4;
+          const inputSig = getSignalInto(x, y, backDir);
+          const shouldActive = inputSig > 0;
+          if (b.active !== shouldActive) {
+            scheduleTick(b.delay, x, y, 'REPEATER_UPDATE', { targetState: shouldActive });
+          }
+        }
+      }
+
+      // 3. 紅石比較器 (1 RT 延遲)
+      else if (b.type === 'COMPARATOR') {
+        const backDir = (b.dir + 2) % 4;
+        const leftDir = (b.dir + 3) % 4;
+        const rightDir = (b.dir + 1) % 4;
+
+        let rearSig = getSignalInto(x, y, backDir);
+        // 若後方是紅石塊或目標方塊，取得其滿格訊號
+        const backBlock = getBlock(x + DIRS[backDir].dx, y + DIRS[backDir].dy);
+        if (backBlock && backBlock.type === 'TARGET') rearSig = 15;
+
+        const sideLeft = getSignalInto(x, y, leftDir);
+        const sideRight = getSignalInto(x, y, rightDir);
+        const sideMax = Math.max(sideLeft, sideRight);
+
+        let targetPower = 0;
+        if (b.mode === 0) {
+          // 比較模式: 後方 >= 側面 則輸出後方，否則 0
+          targetPower = (rearSig >= sideMax) ? rearSig : 0;
+        } else {
+          // 減法模式: max(0, 後方 - 側面)
+          targetPower = Math.max(0, rearSig - sideMax);
+        }
+
+        if (b.power !== targetPower) {
+          scheduleTick(1, x, y, 'COMPARATOR_UPDATE', { targetPower });
+        }
+      }
+
+      // 4. 活塞與黏性活塞 (含 Java QC)
+      else if (b.type === 'PISTON' || b.type === 'STICKY_PISTON') {
+        const powered = isComponentActivated(x, y, true);
+        if (powered && !b.active) {
+          scheduleTick(1, x, y, 'PISTON_EXTEND');
+        } else if (!powered && b.active) {
+          scheduleTick(1, x, y, 'PISTON_RETRACT');
+        }
+      }
+    }
+  }
+}
+
+// 執行活塞推動邏輯 (最多推動 12 個方塊)
+function tryExtendPiston(px, py) {
+  const piston = getBlock(px, py);
+  if (!piston || (piston.type !== 'PISTON' && piston.type !== 'STICKY_PISTON') || piston.active) return;
+
+  const d = piston.dir;
+  const dx = DIRS[d].dx;
+  const dy = DIRS[d].dy;
+
+  const pushChain = [];
+  let cx = px + dx;
+  let cy = py + dy;
+
+  while (pushChain.length <= 12) {
+    if (!inBounds(cx, cy)) return; // 邊界阻擋
+    const b = getBlock(cx, cy);
+    if (!b) break; // 找到空位，可以推動！
+    if (b.type === 'OBSIDIAN' || b.active && (b.type === 'PISTON' || b.type === 'STICKY_PISTON')) {
+      return; // 不可推動方塊
+    }
+    pushChain.push({ x: cx, y: cy, block: b });
+    cx += dx;
+    cy += dy;
+  }
+
+  if (pushChain.length > 12) return; // 超過 12 格上限
+
+  // 從最遠端開始依序往前移動一格
+  for (let i = pushChain.length - 1; i >= 0; i--) {
+    const item = pushChain[i];
+    grid[item.y + dy][item.x + dx] = item.block;
+    grid[item.y][item.x] = null;
+  }
+
+  // 放置活塞臂 (佔用前方一格)
+  grid[py + dy][px + dx] = {
+    type: 'PISTON_HEAD',
+    dir: d,
+    sticky: piston.type === 'STICKY_PISTON',
+    power: 0,
+    visualStateHash: 'HEAD'
+  };
+  piston.active = true;
+}
+
+// 執行活塞收回邏輯 (黏性活塞支援 0-tick / 1-tick 吐方塊機制)
+function tryRetractPiston(px, py) {
+  const piston = getBlock(px, py);
+  if (!piston || (piston.type !== 'PISTON' && piston.type !== 'STICKY_PISTON') || !piston.active) return;
+
+  const d = piston.dir;
+  const dx = DIRS[d].dx;
+  const dy = DIRS[d].dy;
+  const hx = px + dx;
+  const hy = py + dy;
+
+  const head = getBlock(hx, hy);
+  if (head && head.type === 'PISTON_HEAD') {
+    grid[hx][hy] = null;
+  }
+  piston.active = false;
+
+  // 若為黏性活塞，拉回前方一格的方塊
+  if (piston.type === 'STICKY_PISTON') {
+    const pullX = hx + dx;
+    const pullY = hy + dy;
+    const pullBlock = getBlock(pullX, pullY);
+    if (pullBlock && pullBlock.type !== 'OBSIDIAN' && pullBlock.type !== 'PISTON_HEAD') {
+      if (!(pullBlock.active && (pullBlock.type === 'PISTON' || pullBlock.type === 'STICKY_PISTON'))) {
+        grid[hy][hx] = pullBlock;
+        grid[pullY][pullX] = null;
+      }
+    }
+  }
+}
+
+// 檢查所有偵測器是否偵測到前方狀態變化
+function checkObservers() {
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const b = grid[y][x];
+      if (!b || b.type !== 'OBSERVER') continue;
+
+      // 偵測器臉部朝向 (dir + 2) % 4，背面(dir)輸出訊號
+      const faceDir = (b.dir + 2) % 4;
+      const fx = x + DIRS[faceDir].dx;
+      const fy = y + DIRS[faceDir].dy;
+      const targetBlock = getBlock(fx, fy);
+      const currentHash = computeStateHash(targetBlock);
+
+      if (b.lastObservedHash !== undefined && b.lastObservedHash !== currentHash) {
+        // 偵測到變化！排程 1 RT 後發出 1 RT 脈衝
+        scheduleTick(1, x, y, 'OBSERVER_PULSE_ON');
+      }
+      b.lastObservedHash = currentHash;
+    }
+  }
+}
+
+// 推進一個 Redstone Tick (1 RT)
+function stepRedstoneTick() {
+  currentTick++;
+
+  // 1. 取出當前刻到期的所有計畫事件
+  const dueEvents = scheduledTicks.filter(t => t.tick <= currentTick);
+  scheduledTicks = scheduledTicks.filter(t => t.tick > currentTick);
+
+  for (const ev of dueEvents) {
+    const b = getBlock(ev.x, ev.y);
+    if (!b) continue;
+
+    switch (ev.actionType) {
+      case 'TORCH_UPDATE':
+        if (b.type === 'TORCH' && !b.burnedOut) {
+          if (b.active !== ev.payload.targetState) {
+            b.active = ev.payload.targetState;
+            b.power = b.active ? 15 : 0;
+
+            // 記錄切換歷史，檢查是否觸發火把燒毀 (60 RT 內切換 >= 8 次)
+            b.toggleHistory.push(currentTick);
+            b.toggleHistory = b.toggleHistory.filter(t => currentTick - t <= 60);
+            if (b.toggleHistory.length >= 8) {
+              b.burnedOut = true;
+              b.active = false;
+              b.power = 0;
+              spawnSmoke(ev.x, ev.y);
+              scheduleTick(80, ev.x, ev.y, 'TORCH_RECOVER');
+            }
+          }
+        }
+        break;
+
+      case 'TORCH_RECOVER':
+        if (b.type === 'TORCH') {
+          b.burnedOut = false;
+          b.toggleHistory = [];
+        }
+        break;
+
+      case 'REPEATER_UPDATE':
+        if (b.type === 'REPEATER' && !b.locked) {
+          b.active = ev.payload.targetState;
+          b.power = b.active ? 15 : 0;
+        }
+        break;
+
+      case 'COMPARATOR_UPDATE':
+        if (b.type === 'COMPARATOR') {
+          b.power = ev.payload.targetPower;
+          b.active = b.power > 0;
+        }
+        break;
+
+      case 'BUTTON_OFF':
+        if (b.type === 'BUTTON') {
+          b.active = false;
+          b.power = 0;
+        }
+        break;
+
+      case 'LAMP_OFF':
+        if (b.type === 'LAMP') {
+          if (!isComponentActivated(ev.x, ev.y, false)) {
+            b.active = false;
+          }
+        }
+        break;
+
+      case 'OBSERVER_PULSE_ON':
+        if (b.type === 'OBSERVER') {
+          b.active = true;
+          b.power = 15;
+          scheduleTick(1, ev.x, ev.y, 'OBSERVER_PULSE_OFF');
+        }
+        break;
+
+      case 'OBSERVER_PULSE_OFF':
+        if (b.type === 'OBSERVER') {
+          b.active = false;
+          b.power = 0;
+        }
+        break;
+
+      case 'PISTON_EXTEND':
+        tryExtendPiston(ev.x, ev.y);
+        break;
+
+      case 'PISTON_RETRACT':
+        tryRetractPiston(ev.x, ev.y);
+        break;
+    }
+  }
+
+  // 2. 傳播瞬時訊號 (紅石粉、實體方塊強弱充能)
+  propagateInstantNetwork();
+
+  // 3. 檢查偵測器
+  checkObservers();
+
+  // 4. 評估下一個刻需要變更狀態的延遲元件
+  evaluateDelayedComponents();
+
+  updateStatsUI();
+}
+
+function spawnSmoke(gx, gy) {
+  for (let i = 0; i < 8; i++) {
+    particles.push({
+      x: (gx + 0.5) * BASE_TILE_SIZE + (Math.random() - 0.5) * 16,
+      y: (gy + 0.5) * BASE_TILE_SIZE + (Math.random() - 0.5) * 16,
+      vx: (Math.random() - 0.5) * 0.6,
+      vy: -0.8 - Math.random() * 0.8,
+      life: 35
+    });
+  }
+}
+
+// ==========================================
+// 玩家互動與方塊放置
+// ==========================================
+
+function placeOrInteract(gx, gy, isRightClick = false) {
+  if (!inBounds(gx, gy)) return;
+
+  if (isRightClick) {
+    const existing = getBlock(gx, gy);
+    if (existing) {
+      if (existing.type === 'PISTON_HEAD') return; // 不可直接拆除活塞臂
+      if ((existing.type === 'PISTON' || existing.type === 'STICKY_PISTON') && existing.active) {
+        const hx = gx + DIRS[existing.dir].dx;
+        const hy = gy + DIRS[existing.dir].dy;
+        if (getBlock(hx, hy)?.type === 'PISTON_HEAD') grid[hy][hx] = null;
+      }
+      grid[gy][gx] = null;
+      propagateInstantNetwork();
+      checkObservers();
+      evaluateDelayedComponents();
+      updateStatsUI();
+    }
+    return;
+  }
+
+  const existing = getBlock(gx, gy);
+  if (existing) {
+    // 若點擊已存在的方塊，且玩家拿著相同工具或是按下互動，則互動之
+    interactBlock(gx, gy);
+    return;
+  }
+
+  const newBlock = createBlock(selectedTool, placementDir);
+
+  // 特殊放置邏輯：紅石火把自動附著在相鄰的實體方塊上
+  if (selectedTool === 'TORCH') {
+    for (let d = 0; d < 4; d++) {
+      const nb = getBlock(gx + DIRS[d].dx, gy + DIRS[d].dy);
+      if (nb && BLOCK_TYPES[nb.type].solid) {
+        newBlock.dir = d; // 附著在 d 方向的實體方塊上
+        break;
+      }
+    }
+  }
+
+  grid[gy][gx] = newBlock;
+  propagateInstantNetwork();
+  checkObservers();
+  evaluateDelayedComponents();
+  updateStatsUI();
+}
+
+function interactBlock(gx, gy) {
+  const b = getBlock(gx, gy);
+  if (!b) return;
+
+  if (b.type === 'LEVER') {
+    b.active = !b.active;
+    b.power = b.active ? 15 : 0;
+  } else if (b.type === 'BUTTON') {
+    if (!b.active) {
+      b.active = true;
+      b.power = 15;
+      scheduleTick(10, gx, gy, 'BUTTON_OFF'); // 石按鈕原版維持 10 RT (1秒)
+    }
+  } else if (b.type === 'REPEATER') {
+    b.delay = (b.delay % 4) + 1;
+    showToast(`中繼器延遲設為: ${b.delay} Redstone Ticks (${b.delay * 0.1}s)`);
+  } else if (b.type === 'COMPARATOR') {
+    b.mode = b.mode === 0 ? 1 : 0;
+    showToast(`比較器模式: ${b.mode === 0 ? '比較模式 (前端滅)' : '減法模式 (前端亮)'}`);
+  } else if (b.type === 'WIRE') {
+    b.dotMode = !b.dotMode;
+    showToast(`紅石粉形態: ${b.dotMode ? '點狀 (不向側方輸出)' : '十字形 (自動連接)'}`);
+  }
+
+  propagateInstantNetwork();
+  checkObservers();
+  evaluateDelayedComponents();
+  updateStatsUI();
+}
+
+function rotateBlockOrHand() {
+  if (hoverCell.x !== -1 && hoverCell.y !== -1) {
+    const b = getBlock(hoverCell.x, hoverCell.y);
+    if (b && BLOCK_TYPES[b.type]?.rotatable) {
+      if (b.type === 'PISTON' || b.type === 'STICKY_PISTON') {
+        if (b.active) return; // 伸出時不可旋轉
+      }
+      if (b.type === 'TORCH') {
+        // 尋找下一個可附著的實體方塊或地板
+        const order = [0, 1, 2, 3, 4];
+        let idx = order.indexOf(b.dir);
+        for (let i = 1; i <= 5; i++) {
+          const nextDir = order[(idx + i) % 5];
+          if (nextDir === 4) { b.dir = 4; break; }
+          const nb = getBlock(hoverCell.x + DIRS[nextDir].dx, hoverCell.y + DIRS[nextDir].dy);
+          if (nb && BLOCK_TYPES[nb.type].solid) { b.dir = nextDir; break; }
+        }
+      } else {
+        b.dir = (b.dir + 1) % 4;
+      }
+      propagateInstantNetwork();
+      checkObservers();
+      evaluateDelayedComponents();
+      return;
+    }
+  }
+  placementDir = (placementDir + 1) % 4;
+  showToast(`預設放置朝向: ${DIRS[placementDir].name}`);
+}
+
+// ==========================================
+// 繪圖與像素風格渲染引擎
+// ==========================================
+
+function drawBlock(ctx, x, y, size, b) {
+  const cx = x + size / 2;
+  const cy = y + size / 2;
+
+  ctx.save();
+
+  switch (b.type) {
+    case 'SOLID': {
+      // 鐵塊/平滑石紋理
+      ctx.fillStyle = '#8b8b8b';
+      ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
+      ctx.strokeStyle = '#555555';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 2, y + 2, size - 4, size - 4);
+      // 充能指示外框
+      if (b.strongPower > 0) {
+        ctx.strokeStyle = '#ff3333';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 3, y + 3, size - 6, size - 6);
+      } else if (b.weakPower > 0) {
+        ctx.strokeStyle = '#aa2222';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 4, y + 4, size - 8, size - 8);
+      }
+      break;
+    }
+
+    case 'OBSIDIAN': {
+      ctx.fillStyle = '#1b1429';
+      ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
+      ctx.fillStyle = '#362654';
+      ctx.fillRect(x + 5, y + 5, 7, 7);
+      ctx.fillRect(x + size - 14, y + size - 12, 8, 6);
+      ctx.strokeStyle = '#0d0914';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
+      break;
+    }
+
+    case 'REDSTONE_BLK': {
+      ctx.fillStyle = '#b81d1d';
+      ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
+      ctx.fillStyle = '#ff4242';
+      ctx.fillRect(x + 5, y + 5, size - 10, size - 10);
+      ctx.strokeStyle = '#630c0c';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
+      break;
+    }
+
+    case 'TARGET': {
+      ctx.fillStyle = '#d9cbb8';
+      ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
+      ctx.strokeStyle = '#c42b2b';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x + 5, y + 5, size - 10, size - 10);
+      ctx.fillStyle = '#c42b2b';
+      ctx.fillRect(cx - 3, cy - 3, 6, 6);
+      break;
+    }
+
+    case 'LAMP': {
+      ctx.fillStyle = b.active ? '#ffcf56' : '#4a3828';
+      ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
+      ctx.strokeStyle = b.active ? '#fff2b2' : '#261c14';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 3, y + 3, size - 6, size - 6);
+      if (b.active) {
+        ctx.fillStyle = 'rgba(255, 240, 150, 0.35)';
+        ctx.fillRect(x - 2, y - 2, size + 4, size + 4);
+      }
+      break;
+    }
+
+    case 'WIRE': {
+      const ratio = b.power / 15;
+      const r = Math.floor(75 + ratio * 180);
+      const g = Math.floor(10 + ratio * 35);
+      const bl = Math.floor(10 + ratio * 25);
+      ctx.fillStyle = `rgb(${r},${g},${bl})`;
+
+      const armW = Math.max(4, size * 0.22);
+      // 中心節點
+      ctx.fillRect(cx - armW / 2 - 1, cy - armW / 2 - 1, armW + 2, armW + 2);
+
+      if (!b.dotMode) {
+        const dirs = getWireOutputDirs(Math.round(x / size), Math.round(y / size));
+        for (const d of dirs) {
+          if (d === 0) ctx.fillRect(cx - armW / 2, y, armW, size / 2);
+          if (d === 1) ctx.fillRect(cx, cy - armW / 2, size / 2, armW);
+          if (d === 2) ctx.fillRect(cx - armW / 2, cy, armW, size / 2);
+          if (d === 3) ctx.fillRect(x, cy - armW / 2, size / 2, armW);
+        }
+      }
+      // 顯示訊號強度小數字
+      if (b.power > 0 && size >= 28) {
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(b.power, cx, cy);
+      }
+      break;
+    }
+
+    case 'TORCH': {
+      const on = b.active && !b.burnedOut;
+      // 繪製木棍底座與附著位置
+      let tx = cx, ty = cy;
+      if (b.dir !== 4) {
+        tx += DIRS[b.dir].dx * (size * 0.26);
+        ty += DIRS[b.dir].dy * (size * 0.26);
+        ctx.strokeStyle = '#735334';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+      }
+      // 火把頭
+      ctx.fillStyle = on ? '#ff2a2a' : '#3a1818';
+      ctx.fillRect(cx - 5, cy - 5, 10, 10);
+      if (on) {
+        ctx.fillStyle = '#ff9999';
+        ctx.fillRect(cx - 2, cy - 2, 4, 4);
+      }
+      break;
+    }
+
+    case 'LEVER': {
+      ctx.fillStyle = '#666';
+      ctx.fillRect(cx - 7, cy - 7, 14, 14);
+      ctx.strokeStyle = '#735334';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + (b.active ? 8 : -8), cy - 6);
+      ctx.stroke();
+      ctx.fillStyle = b.active ? '#ff3333' : '#333';
+      ctx.fillRect(cx - 3, cy + 5, 6, 3);
+      break;
+    }
+
+    case 'BUTTON': {
+      ctx.fillStyle = '#888';
+      const inset = b.active ? 9 : 7;
+      ctx.fillRect(x + inset, y + inset + 3, size - inset * 2, size - inset * 2 - 6);
+      ctx.strokeStyle = '#333';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + inset, y + inset + 3, size - inset * 2, size - inset * 2 - 6);
+      break;
+    }
+
+    case 'REPEATER': {
+      // 底座石板
+      ctx.fillStyle = b.locked ? '#424242' : '#9e9e9e';
+      ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
+      ctx.strokeStyle = '#333';
+      ctx.strokeRect(x + 2, y + 2, size - 4, size - 4);
+
+      ctx.translate(cx, cy);
+      ctx.rotate(b.dir * Math.PI / 2);
+
+      // 輸出箭頭指示
+      ctx.fillStyle = '#707070';
+      ctx.beginPath();
+      ctx.moveTo(0, -size * 0.35);
+      ctx.lineTo(6, -size * 0.15);
+      ctx.lineTo(-6, -size * 0.15);
+      ctx.closePath();
+      ctx.fill();
+
+      // 固定前端火把
+      ctx.fillStyle = b.active ? '#ff2a2a' : '#4a1c1c';
+      ctx.fillRect(-3, -size * 0.32, 6, 6);
+
+      // 可滑動後端火把 (依 delay 1~4 調整位置)
+      const offset = -size * 0.1 + (b.delay - 1) * (size * 0.12);
+      if (b.locked) {
+        // 基岩鎖定橫桿
+        ctx.fillStyle = '#1f1f1f';
+        ctx.fillRect(-size * 0.32, offset - 2, size * 0.64, 5);
+      } else {
+        ctx.fillStyle = b.active ? '#ff2a2a' : '#4a1c1c';
+        ctx.fillRect(-3, offset, 6, 6);
+      }
+      break;
+    }
+
+    case 'COMPARATOR': {
+      ctx.fillStyle = '#9e9e9e';
+      ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
+      ctx.strokeStyle = '#333';
+      ctx.strokeRect(x + 2, y + 2, size - 4, size - 4);
+
+      ctx.translate(cx, cy);
+      ctx.rotate(b.dir * Math.PI / 2);
+
+      // 三角形方向標誌
+      ctx.strokeStyle = '#666';
+      ctx.beginPath();
+      ctx.moveTo(0, -size * 0.34);
+      ctx.lineTo(size * 0.28, size * 0.24);
+      ctx.lineTo(-size * 0.28, size * 0.24);
+      ctx.closePath();
+      ctx.stroke();
+
+      // 前端火把 (減法模式點亮)
+      ctx.fillStyle = b.mode === 1 ? '#ff2a2a' : '#4a1c1c';
+      ctx.fillRect(-3, -size * 0.32, 6, 6);
+
+      // 後端兩根火把
+      const backColor = b.power > 0 ? '#ff2a2a' : '#4a1c1c';
+      ctx.fillStyle = backColor;
+      ctx.fillRect(-9, size * 0.14, 5, 5);
+      ctx.fillRect(4, size * 0.14, 5, 5);
+      break;
+    }
+
+    case 'OBSERVER': {
+      ctx.fillStyle = '#525252';
+      ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
+      ctx.translate(cx, cy);
+      ctx.rotate(b.dir * Math.PI / 2);
+
+      // 背面 (上方 -Y 為輸出端，紅點)
+      ctx.fillStyle = b.active ? '#ff2222' : '#591616';
+      ctx.fillRect(-4, -size * 0.42, 8, 6);
+
+      // 臉部 (下方 +Y 為偵測端)
+      ctx.fillStyle = '#222';
+      ctx.fillRect(-8, size * 0.22, 5, 4);
+      ctx.fillRect(3, size * 0.22, 5, 4);
+      ctx.fillRect(-5, size * 0.34, 10, 4);
+      break;
+    }
+
+    case 'PISTON':
+    case 'STICKY_PISTON': {
+      ctx.translate(cx, cy);
+      ctx.rotate(b.dir * Math.PI / 2);
+
+      // 石頭基座
+      ctx.fillStyle = '#6e6e6e';
+      ctx.fillRect(-size / 2 + 1, -size * 0.22, size - 2, size * 0.72 - 1);
+
+      // 若未伸出，繪製木頭推板
+      if (!b.active) {
+        ctx.fillStyle = '#b58d53';
+        ctx.fillRect(-size / 2 + 1, -size / 2 + 1, size - 2, size * 0.28);
+        if (b.type === 'STICKY_PISTON') {
+          ctx.fillStyle = '#54b848';
+          ctx.fillRect(-size / 2 + 3, -size / 2 + 1, size - 6, 4);
+        }
+      } else {
+        // 伸出時的連桿
+        ctx.fillStyle = '#9c7844';
+        ctx.fillRect(-3, -size / 2, 6, size * 0.3);
+      }
+      break;
+    }
+
+    case 'PISTON_HEAD': {
+      ctx.translate(cx, cy);
+      ctx.rotate(b.dir * Math.PI / 2);
+      // 連桿
+      ctx.fillStyle = '#9c7844';
+      ctx.fillRect(-3, -size * 0.25, 6, size * 0.75);
+      // 推頭
+      ctx.fillStyle = '#b58d53';
+      ctx.fillRect(-size / 2 + 1, -size / 2 + 1, size - 2, size * 0.28);
+      if (b.sticky) {
+        ctx.fillStyle = '#54b848';
+        ctx.fillRect(-size / 2 + 3, -size / 2 + 1, size - 6, 4);
+      }
+      break;
+    }
+  }
+
+  ctx.restore();
+}
+
+function render() {
+  ctx.fillStyle = '#181a18';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const tileSize = BASE_TILE_SIZE * camera.zoom;
+
+  ctx.save();
+  ctx.translate(camera.x, camera.y);
+
+  // 繪製網格底板
+  ctx.fillStyle = '#202320';
+  ctx.fillRect(0, 0, GRID_W * tileSize, GRID_H * tileSize);
+
+  // 繪製格線
+  ctx.strokeStyle = '#2a2e2a';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x <= GRID_W; x++) {
+    ctx.moveTo(x * tileSize, 0);
+    ctx.lineTo(x * tileSize, GRID_H * tileSize);
+  }
+  for (let y = 0; y <= GRID_H; y++) {
+    ctx.moveTo(0, y * tileSize);
+    ctx.lineTo(GRID_W * tileSize, y * tileSize);
+  }
+  ctx.stroke();
+
+  // 繪製所有方塊
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const b = grid[y][x];
+      if (b) {
+        drawBlock(ctx, x * tileSize, y * tileSize, tileSize, b);
+      }
+    }
+  }
+
+  // 繪製滑鼠懸停預覽
+  if (inBounds(hoverCell.x, hoverCell.y) && !isPanning) {
+    const hx = hoverCell.x * tileSize;
+    const hy = hoverCell.y * tileSize;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(hx, hy, tileSize, tileSize);
+
+    if (!getBlock(hoverCell.x, hoverCell.y)) {
+      ctx.globalAlpha = 0.45;
+      const preview = createBlock(selectedTool, placementDir);
+      drawBlock(ctx, hx, hy, tileSize, preview);
+      ctx.globalAlpha = 1.0;
+    }
+  }
+
+  // 繪製粒子 (燒毀煙霧)
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+    ctx.fillStyle = `rgba(160, 160, 160, ${p.life / 35})`;
+    ctx.fillRect(p.x * camera.zoom, p.y * camera.zoom, 6 * camera.zoom, 6 * camera.zoom);
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  ctx.restore();
+}
+
+// ==========================================
+// 滑鼠與鍵盤控制綁定
+// ==========================================
+
+function screenToGrid(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const sx = clientX - rect.left - camera.x;
+  const sy = clientY - rect.top - camera.y;
+  const tileSize = BASE_TILE_SIZE * camera.zoom;
+  return {
+    x: Math.floor(sx / tileSize),
+    y: Math.floor(sy / tileSize)
+  };
+}
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 1 || (e.button === 0 && spacePressed)) {
+    isPanning = true;
+    panStart = { x: e.clientX - camera.x, y: e.clientY - camera.y };
+    canvas.style.cursor = 'grabbing';
+    return;
+  }
+
+  isMouseDown = true;
+  mouseButton = e.button;
+  const cell = screenToGrid(e.clientX, e.clientY);
+  placeOrInteract(cell.x, cell.y, e.button === 2);
+});
+
+window.addEventListener('mousemove', e => {
+  if (isPanning) {
+    camera.x = e.clientX - panStart.x;
+    camera.y = e.clientY - panStart.y;
+    return;
+  }
+
+  const cell = screenToGrid(e.clientX, e.clientY);
+  if (cell.x !== hoverCell.x || cell.y !== hoverCell.y) {
+    hoverCell = cell;
+    updateInspector();
+
+    // 拖曳連續繪製 (僅針對空地放置或右鍵拆除)
+    if (isMouseDown && inBounds(cell.x, cell.y)) {
+      if (mouseButton === 2) {
+        placeOrInteract(cell.x, cell.y, true);
+      } else if (mouseButton === 0 && !getBlock(cell.x, cell.y)) {
+        placeOrInteract(cell.x, cell.y, false);
+      }
+    }
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  isMouseDown = false;
+  if (isPanning) {
+    isPanning = false;
+    canvas.style.cursor = spacePressed ? 'grab' : 'crosshair';
+  }
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  const zoomFactor = e.deltaY < 0 ? 1.12 : 0.89;
+  const newZoom = Math.min(2.5, Math.max(0.4, camera.zoom * zoomFactor));
+
+  camera.x = mx - (mx - camera.x) * (newZoom / camera.zoom);
+  camera.y = my - (my - camera.y) * (newZoom / camera.zoom);
+  camera.zoom = newZoom;
+  document.getElementById('stat-zoom').textContent = `${Math.round(camera.zoom * 100)}%`;
+}, { passive: false });
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    spacePressed = true;
+    canvas.style.cursor = 'grab';
+  } else if (e.key.toLowerCase() === 'r') {
+    rotateBlockOrHand();
+  } else if (e.key.toLowerCase() === 'e') {
+    if (inBounds(hoverCell.x, hoverCell.y)) {
+      interactBlock(hoverCell.x, hoverCell.y);
+    }
+  } else {
+    // 快捷鍵選擇工具
+    const matched = HOTBAR_ITEMS.find(item => item.key === e.key);
+    if (matched) selectTool(matched.id);
+  }
+});
+
+window.addEventListener('keyup', e => {
+  if (e.code === 'Space') {
+    spacePressed = false;
+    if (!isPanning) canvas.style.cursor = 'crosshair';
+  }
+});
+
+// ==========================================
+// UI 控制面板與除錯器
+// ==========================================
+
+function selectTool(id) {
+  selectedTool = id;
+  document.querySelectorAll('.slot').forEach(el => {
+    el.classList.toggle('selected', el.dataset.id === id);
+  });
+}
+
+function initHotbar() {
+  const hotbar = document.getElementById('hotbar');
+  HOTBAR_ITEMS.forEach(item => {
+    const slot = document.createElement('div');
+    slot.className = 'slot' + (item.id === selectedTool ? ' selected' : '');
+    slot.dataset.id = item.id;
+
+    // 繪製微型方塊圖示
+    const iconCanvas = document.createElement('canvas');
+    iconCanvas.width = 28;
+    iconCanvas.height = 28;
+    iconCanvas.className = 'slot-icon';
+    const ictx = iconCanvas.getContext('2d');
+    const sample = createBlock(item.id, 1);
+    drawBlock(ictx, 0, 0, 28, sample);
+
+    slot.innerHTML = `<span class="slot-key">${item.key}</span>`;
+    slot.appendChild(iconCanvas);
+    slot.innerHTML += `<span class="slot-name">${item.name}</span>`;
+
+    slot.addEventListener('click', () => selectTool(item.id));
+    hotbar.appendChild(slot);
+  });
+}
+
+function updateInspector() {
+  const el = document.getElementById('inspector-content');
+  if (!inBounds(hoverCell.x, hoverCell.y)) {
+    el.innerHTML = '游標超出網格範圍';
+    return;
+  }
+  const b = getBlock(hoverCell.x, hoverCell.y);
+  if (!b) {
+    el.innerHTML = `座標: (${hoverCell.x}, ${hoverCell.y})<br>方塊: 空氣 (Air)`;
+    return;
+  }
+
+  const name = BLOCK_TYPES[b.type]?.name || b.type;
+  let info = `座標: (${hoverCell.x}, ${hoverCell.y})<br>`;
+  info += `方塊: <strong style="color:#fff">${name}</strong><br>`;
+  info += `訊號輸出: <span style="color:#ff5555">${b.power}</span><br>`;
+
+  if (BLOCK_TYPES[b.type]?.solid) {
+    info += `強充能: <span style="color:#ff5555">${b.strongPower}</span> | 弱充能: <span style="color:#ffaa55">${b.weakPower}</span><br>`;
+  }
+  if (BLOCK_TYPES[b.type]?.rotatable) {
+    info += `朝向: ${b.dir === 4 ? '地板' : DIRS[b.dir].name}<br>`;
+  }
+  if (b.type === 'REPEATER') {
+    info += `延遲: ${b.delay} RT | 鎖定: ${b.locked ? '是' : '否'}<br>`;
+  }
+  if (b.type === 'COMPARATOR') {
+    info += `模式: ${b.mode === 0 ? '比較' : '減法'}<br>`;
+  }
+  if (b.type === 'TORCH' && b.burnedOut) {
+    info += `<span style="color:#ff5555">狀態: 已燒毀 (冷卻中)</span><br>`;
+  }
+
+  el.innerHTML = info;
+}
+
+function updateStatsUI() {
+  document.getElementById('stat-ticks').textContent = currentTick;
+  document.getElementById('stat-queue').textContent = scheduledTicks.length;
+  let count = 0;
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      if (grid[y][x]) count++;
+    }
+  }
+  document.getElementById('stat-blocks').textContent = count;
+  updateInspector();
+}
+
+// 頂部按鈕事件
+const btnPlay = document.getElementById('btn-play');
+btnPlay.addEventListener('click', () => {
+  isRunning = !isRunning;
+  btnPlay.textContent = isRunning ? '▶ 運行中 (20 GT/s)' : '⏸ 已暫停';
+  btnPlay.classList.toggle('active-btn', isRunning);
+});
+
+document.getElementById('btn-step').addEventListener('click', () => {
+  if (isRunning) {
+    isRunning = false;
+    btnPlay.textContent = '⏸ 已暫停';
+    btnPlay.classList.remove('active-btn');
+  }
+  stepRedstoneTick();
+});
+
+document.getElementById('speed-select').addEventListener('change', e => {
+  tickIntervalMs = parseInt(e.target.value, 10);
+});
+
+document.getElementById('btn-clear').addEventListener('click', () => {
+  grid = Array.from({ length: GRID_H }, () => Array(GRID_W).fill(null));
+  scheduledTicks = [];
+  currentTick = 0;
+  updateStatsUI();
+  showToast('畫布已清空');
+});
+
+// ==========================================
+// 經典紅石電路預設範例
+// ==========================================
+
+function setB(x, y, type, dir = 1, props = {}) {
+  const b = createBlock(type, dir);
+  Object.assign(b, props);
+  grid[y][x] = b;
+}
+
+document.getElementById('preset-select').addEventListener('change', e => {
+  const val = e.target.value;
+  if (!val) return;
+
+  grid = Array.from({ length: GRID_H }, () => Array(GRID_W).fill(null));
+  scheduledTicks = [];
+  currentTick = 0;
+  camera = { x: 40, y: 30, zoom: 1.0 };
+
+  if (val === 'clock_repeater') {
+    // 雙中繼器時脈
+    setB(5, 6, 'REPEATER', 1, { delay: 3 });
+    setB(6, 7, 'REPEATER', 3, { delay: 3 });
+    setB(4, 6, 'WIRE'); setB(4, 7, 'WIRE');
+    setB(7, 6, 'WIRE'); setB(7, 7, 'WIRE');
+    setB(8, 6, 'WIRE'); setB(9, 6, 'LAMP');
+    // 啟動脈衝按鈕
+    setB(3, 6, 'BUTTON', 1, { active: true, power: 15 });
+    scheduleTick(10, 3, 6, 'BUTTON_OFF');
+    showToast('已載入：雙中繼器時脈電路');
+  } else if (val === 'comparator_clock') {
+    // 比較器減法高頻時脈
+    setB(4, 6, 'LEVER', 1, { active: true, power: 15 });
+    setB(5, 6, 'COMPARATOR', 1, { mode: 1 });
+    setB(6, 6, 'WIRE');
+    setB(7, 6, 'WIRE');
+    setB(7, 7, 'WIRE');
+    setB(6, 7, 'WIRE');
+    setB(5, 7, 'WIRE');
+    setB(8, 6, 'LAMP');
+    showToast('已載入：比較器減法高頻時脈');
+  } else if (val === 'rs_nor') {
+    // RS NOR 鎖存器
+    setB(4, 5, 'BUTTON');
+    setB(5, 5, 'WIRE');
+    setB(6, 5, 'SOLID');
+    setB(7, 5, 'TORCH', 3); // 附著在 (6,5)
+    setB(8, 5, 'WIRE');
+    setB(8, 6, 'WIRE');
+    setB(7, 6, 'WIRE');
+    setB(6, 6, 'WIRE');
+
+    setB(4, 8, 'BUTTON');
+    setB(5, 8, 'WIRE');
+    setB(6, 8, 'SOLID');
+    setB(7, 8, 'TORCH', 3);
+    setB(8, 8, 'WIRE');
+    setB(8, 7, 'WIRE');
+    setB(7, 7, 'WIRE');
+    setB(6, 7, 'WIRE');
+
+    setB(9, 5, 'LAMP');
+    showToast('已載入：RS NOR 記憶鎖存器 (上方按鈕 Set，下方按鈕 Reset)');
+  } else if (val === 't_flipflop') {
+    // 偵測器 + 黏性活塞 T 觸發器
+    setB(4, 6, 'BUTTON');
+    setB(5, 6, 'WIRE');
+    setB(6, 6, 'OBSERVER', 1);
+    setB(7, 6, 'STICKY_PISTON', 1);
+    setB(8, 6, 'REDSTONE_BLK');
+    setB(10, 6, 'LAMP');
+    showToast('已載入：T 觸發器 (偵測器發出 1-tick 脈衝使黏性活塞吐出/收回紅石塊)');
+  } else if (val === 'piston_door') {
+    // 強充能 vs 弱充能演示
+    setB(4, 4, 'LEVER');
+    setB(5, 4, 'WIRE');
+    setB(6, 4, 'SOLID'); // 僅被紅石粉弱充能
+    setB(7, 4, 'WIRE');  // 無法被弱充能方塊點亮！
+
+    setB(4, 8, 'LEVER');
+    setB(5, 8, 'REPEATER', 1);
+    setB(6, 8, 'SOLID'); // 被中繼器強充能
+    setB(7, 8, 'WIRE');  // 可以被強充能方塊點亮！
+    setB(8, 8, 'LAMP');
+    showToast('已載入：Java 強充能 vs 弱充能對照實驗');
+  } else if (val === 'bud_qc') {
+    // Java 半連接性 (QC) 演示
+    setB(5, 4, 'LEVER');
+    setB(6, 4, 'WIRE');
+    setB(7, 4, 'SOLID'); // 位於活塞 (7, 6) 上方兩格
+    setB(7, 6, 'PISTON', 1); // 受到 QC 激發
+    setB(8, 6, 'LAMP');
+    showToast('已載入：Java 半連接性 (QC) 演示 (上方第2格充能激發下方活塞)');
+  }
+
+  propagateInstantNetwork();
+  checkObservers();
+  evaluateDelayedComponents();
+  updateStatsUI();
+  e.target.value = '';
+});
+
+// ==========================================
+// 主迴圈
+// ==========================================
+
+function mainLoop(now) {
+  if (isRunning && now - lastTickTime >= tickIntervalMs) {
+    stepRedstoneTick();
+    lastTickTime = now;
+  }
+  render();
+  requestAnimationFrame(mainLoop);
+}
+
+initHotbar();
+updateStatsUI();
+requestAnimationFrame(mainLoop);
+</script>
+</body>
+</html>
